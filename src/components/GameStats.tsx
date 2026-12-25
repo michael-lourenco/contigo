@@ -1,11 +1,14 @@
 import React from "react";
-import { Icon } from "./icons";
+import { Coracao, Ponto } from "./visual/Gemas";
 
 interface GameStatsProps {
   errors: number;
   successes: number;
   generalTimer: number;
   formatTime: (time: number) => string;
+  duration: number;
+  maxLives: number;
+  isPlaying: boolean;
 }
 
 export const GameStats: React.FC<GameStatsProps> = ({
@@ -13,23 +16,37 @@ export const GameStats: React.FC<GameStatsProps> = ({
   successes,
   generalTimer,
   formatTime,
-}) => (
-  <div className="flex justify-between items-center text-primary mb-4 p-2">
-    <div className="flex items-center space-x-4">
-      <div className="flex items-center">
-        <Icon name="PiHeart" className="w-6 h-6 text-destructive mr-2" />
-        <span>{errors}</span>
+  duration,
+  maxLives,
+  isPlaying,
+}) => {
+  const passed = (duration - generalTimer) / duration;
+  const minutes = Math.round(duration / 60);
+
+  return (
+    <div className="placar" data-fim-perto={(isPlaying && generalTimer <= 30) || undefined}>
+      <div className="placar-contas">
+        <div className="placar-conta" title="Vidas">
+          <Coracao />
+          <span>{errors}</span>
+          <span key={errors} className="vidas" data-perdeu={errors < maxLives || undefined} aria-hidden="true">
+            {Array.from({ length: maxLives }, (_, i) => (
+              <i key={i} data-on={i < errors || undefined} />
+            ))}
+          </span>
+        </div>
+        <div className="placar-conta text-ouro" title="Pontos">
+          <Ponto />
+          <span key={successes} className={successes ? "subiu" : undefined}>{successes}</span>
+        </div>
       </div>
-      <div className="flex items-center">
-        <Icon name="PiSmiley" className="w-6 h-6 text-green-500 mr-2" />
-        <span>{successes}</span>
+      <div className="placar-tempo">{formatTime(generalTimer)}</div>
+      <div className="trilho" aria-hidden="true">
+        <b style={{ width: `${passed * 100}%` }} />
+        {Array.from({ length: minutes }, (_, i) => (i + 1) / minutes).map((mark) => (
+          <i key={mark} style={{ left: `${mark * 100}%` }} data-foi={passed >= mark || undefined} />
+        ))}
       </div>
     </div>
-    <div className="flex items-center space-x-4">
-      <div className="flex items-center">
-        <Icon name="PiClock" className="w-6 h-6 mr-2" />
-        <span>{formatTime(generalTimer)}</span>
-      </div>
-    </div>
-  </div>
-);
+  );
+};

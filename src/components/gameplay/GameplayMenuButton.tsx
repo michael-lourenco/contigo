@@ -11,7 +11,7 @@ export const GameplayMenuButton: React.FC<GameplayMenuButtonProps> = ({
   onClick,
 }) => (
   <Button
-    className="flex items-center justify-centerbg-slate-800 text-white hover:bg-slate-700"
+    className="botao-borda"
     onClick={onClick}
   >
     {label}

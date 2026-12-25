@@ -15,7 +15,7 @@ export const DonationButton: React.FC<DonationButtonProps> = ({
 
   return (
     <Button
-      className="border-chart-4 text-chart-4 hover:bg-chart-4 hover:text-slate-900 flex items-center gap-2"
+      className="botao-linha"
       variant="outline"
       onClick={handleDonation}
     >

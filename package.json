@@ -6,7 +6,8 @@
     "dev": "next dev --turbo",
     "build": "next build",
     "start": "next start -p 3030",
-    "lint": "next lint"
+    "lint": "next lint",
+    "package:itch": "node scripts/empacotar-itch.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.9.0",
