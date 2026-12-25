@@ -1,7 +1,6 @@
 import type { Config } from "tailwindcss";
 
 const config: Config = {
-  darkMode: ["class"],
   content: [
     "./src/pages/**/*.{js,ts,jsx,tsx,mdx}",
     "./src/components/**/*.{js,ts,jsx,tsx,mdx}",
@@ -10,9 +9,19 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        slate: {
-          900: "var(--slate-900)",
-        },
+        noite: "var(--noite)",
+        veu: "var(--veu)",
+        emenda: "var(--emenda)",
+        laje: { DEFAULT: "var(--laje)", clara: "var(--laje-clara)", escura: "var(--laje-escura)" },
+        quina: "var(--quina)",
+        linha: "var(--linha)",
+        texto: "var(--texto)",
+        apoio: "var(--apoio)",
+        luz: "var(--luz)",
+        ouro: "var(--ouro)",
+        perigo: { DEFAULT: "var(--perigo)", alto: "var(--perigo-alto)" },
+        prata: "var(--prata)",
+        bronze: "var(--bronze)",
         background: "var(--background)",
         foreground: "var(--foreground)",
         card: {
@@ -46,13 +55,6 @@ const config: Config = {
         border: "var(--border)",
         input: "var(--input)",
         ring: "var(--ring)",
-        chart: {
-          "1": "var(--chart-1)",
-          "2": "var(--chart-2)",
-          "3": "var(--chart-3)",
-          "4": "var(--chart-4)",
-          "5": "var(--chart-5)",
-        },
         sidebar: {
           DEFAULT: "var(--sidebar-background)",
           foreground: "var(--sidebar-foreground)",
@@ -64,10 +66,14 @@ const config: Config = {
           ring: "var(--sidebar-ring)",
         },
       },
+      fontFamily: {
+        titulo: ["var(--fonte-titulo)", "system-ui", "sans-serif"],
+        corpo: ["var(--fonte-corpo)", "system-ui", "sans-serif"],
+      },
       borderRadius: {
         lg: "var(--radius)",
-        md: "calc(var(--radius) - 2px)",
-        sm: "calc(var(--radius) - 4px)",
+        md: "var(--radius)",
+        sm: "var(--radius)",
       },
       keyframes: {
         "accordion-down": {

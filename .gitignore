@@ -33,3 +33,9 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 .env
+
+# capturas de tela das skills
+/capturas/
+
+# pacote do itch.io
+/conti-go-html5.zip

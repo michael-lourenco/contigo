@@ -1,20 +1,10 @@
 import type { Metadata } from "next";
-import localFont from "next/font/local";
 import "./globals.css";
+import "./pecas.css";
 import { Providers } from "./providers";
 import { AuthProvider } from "./auth-provider";
-
-const geistSans = localFont({
-  src: "./fonts/GeistVF.woff",
-  variable: "--font-geist-sans",
-  weight: "100 900",
-});
-
-const geistMono = localFont({
-  src: "./fonts/GeistMonoVF.woff",
-  variable: "--font-geist-mono",
-  weight: "100 900",
-});
+import { Chao } from "@/components/visual/Chao";
+import { fontes } from "./fontes";
 
 export const metadata: Metadata = {
   title: "Conti Go ",
@@ -29,8 +19,9 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body
-        className={`${geistSans.variable} ${geistMono.variable} antialiased bg-slate-900 text-primary`}
+        className={`${fontes} antialiased`}
       >
+        <Chao />
         <AuthProvider>
           <Providers>{children}</Providers>
         </AuthProvider>

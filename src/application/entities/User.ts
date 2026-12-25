@@ -2,8 +2,8 @@ interface MatchHistoryEntry {
   id: number;
   date: Date;
   score: number;
-  errors: number;
-  duration: string;
+  errors: number | null;
+  duration: string | null;
 }
 
 interface BestScoreData {

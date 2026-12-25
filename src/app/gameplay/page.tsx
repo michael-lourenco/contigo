@@ -1,38 +1,27 @@
 "use client";
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import { useAuth } from "@/hooks/useAuth";
-import { Card, CardContent } from "@/components/ui/card";
 import { GameStats } from "@/components/GameStats";
 import { DiceExpression } from "@/components/DiceExpression";
 import { GridButtons } from "@/components/GridButtons";
 import { GameControls } from "@/components/GameControls";
 import { GameOverMessage } from "@/components/GameOverMessage";
 import { calculateService } from "@/services/calculate/CalculateService";
+import { BackButton } from "@/components/BackButton";
+import { QuitDialog } from "@/components/QuitDialog";
 import { useNavigation } from "@/hooks/useNavigation";
-import { UserInfo } from "@/components/UserInfo";
-import {
-  Round,
-  updateUserBestScore,
-  updateUserCurrency,
-  updateUserTotalGames,
-  updateMatchHistory,
-  dbFirestore,
-} from "@/services/firebase/FirebaseService";
-import GameplayMenu from "@/components/gameplay/GameplayMenu";
-import RoundsHistory from "@/components/RoundsHistory";
-import { Footer } from "@/components/Footer";
-
-const AUDIO_URLS = {
-  gameStart:
-    "https://assets.mixkit.co/active_storage/sfx/2017/2017-preview.mp3",
-  wrongAnswer:
-    "https://assets.mixkit.co/active_storage/sfx/2018/2018-preview.mp3",
-  correctAnswer:
-    "https://assets.mixkit.co/active_storage/sfx/2019/2019-preview.mp3",
-};
+import type { Round } from "@/services/firebase/FirebaseService";
+import { recordMatch } from "@/services/match/recordMatch";
+import { useMuted } from "@/hooks/useMuted";
+import { tocar, type Som } from "@/lib/sons";
 
 /** Duração de cada partida em segundos (5 minutos). */
 const GAME_DURATION_SECONDS = 5 * 60;
+
+const INITIAL_LIVES = 3;
+
+/** Espera entre a jogada e os novos dados. */
+const ROUND_DELAY_MS = 1000;
 
 const possibleNumbers = [
   0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21,
@@ -42,17 +31,15 @@ const possibleNumbers = [
 ];
 
 export default function ContiGoGame() {
-  const navigationService = useNavigation();
-  const { user, handleLogin, handleLogout } = useAuth();
-  const handleNavigation = (path: string) => () => {
-    navigationService.navigateTo(path);
-  };
+  const { user } = useAuth();
+  const navigation = useNavigation();
+  const [quitting, setQuitting] = useState(false);
+  // O servidor não sabe se há conta: o recorde só aparece depois que a página monta.
+  const [mounted, setMounted] = useState(false);
 
-
-  const [errors, setErrors] = useState(3);
+  const [errors, setErrors] = useState(INITIAL_LIVES);
   const [successes, setSuccesses] = useState(0);
   const [generalTimer, setGeneralTimer] = useState(GAME_DURATION_SECONDS);
-  const [roundTimer, setRoundTimer] = useState(0);
   const [diceValues, setDiceValues] = useState(["", "", ""]);
   const [gridValues, setGridValues] = useState<number[]>([]);
   const [remainNumbers, setRemainNumbers] = useState<number[]>([]);
@@ -63,15 +50,24 @@ export default function ContiGoGame() {
   const [showExpressions, setShowExpressions] = useState(false);
   const [gameOver, setGameOver] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
-  const [muted, setMuted] = useState(false);
-  const [audioElements, setAudioElements] = useState<{
-    [key: string]: HTMLAudioElement | null;
-  }>({
-    gameStart: null,
-    wrongAnswer: null,
-    correctAnswer: null,
-  });
+  const [muted, setMuted] = useMuted();
+  /** Só para a tela: casa que mostra o X até a próxima rodada. */
+  const [wrongValue, setWrongValue] = useState<number | null>(null);
   const [rounds, setRounds] = useState<Round[]>([]);
+
+  // Refs: valem na hora, mesmo em cliques seguidos antes da próxima renderização.
+  const isPlayingRef = useRef(false);
+  const roundLockedRef = useRef(false);
+  const livesRef = useRef(INITIAL_LIVES);
+  const nextRoundRef = useRef<ReturnType<typeof setTimeout>>();
+  const roundsRef = useRef<Round[]>([]);
+  const timeLeftRef = useRef(GAME_DURATION_SECONDS);
+  timeLeftRef.current = generalTimer;
+
+  useEffect(() => () => clearTimeout(nextRoundRef.current), []);
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   function removeNumber(num: number, remainNumbers: number[]) {
     const index = remainNumbers.indexOf(num);
@@ -97,42 +93,11 @@ export default function ContiGoGame() {
     return false;
   }
 
-  useEffect(() => {
-    const loadAudio = async () => {
-      const audioPromises = Object.entries(AUDIO_URLS).map(([key, url]) => {
-        return new Promise<[string, HTMLAudioElement]>((resolve, reject) => {
-          const audio = new Audio(url);
-          audio.addEventListener(
-            "canplaythrough",
-            () => resolve([key, audio]),
-            { once: true },
-          );
-          audio.addEventListener("error", reject);
-          audio.load();
-        });
-      });
-
-      try {
-        const loadedAudio = await Promise.all(audioPromises);
-        setAudioElements(Object.fromEntries(loadedAudio));
-      } catch (error) {
-        console.error("Failed to load audio:", error);
-      }
-    };
-
-    loadAudio();
-  }, []);
-
   const playAudio = useCallback(
-    (audioKey: "gameStart" | "wrongAnswer" | "correctAnswer") => {
-      if (!muted && audioElements[audioKey]) {
-        audioElements[audioKey]!.currentTime = 0;
-        audioElements[audioKey]!.play().catch((error) =>
-          console.error("Audio playback failed", error),
-        );
-      }
+    (audioKey: Som) => {
+      if (!muted) tocar(audioKey);
     },
-    [muted, audioElements],
+    [muted],
   );
 
   const generateNewNumbers = useCallback(() => {
@@ -141,15 +106,28 @@ export default function ContiGoGame() {
       .map(() => Math.floor(Math.random() * 6) + 1);
     setDiceValues(newDiceValues.map(String));
     setShowExpressions(true);
+    setWrongValue(null);
   }, []);
 
+  const scheduleNextRound = useCallback(() => {
+    nextRoundRef.current = setTimeout(() => {
+      roundLockedRef.current = false;
+      setAllDisabled(false);
+      generateNewNumbers();
+    }, ROUND_DELAY_MS);
+  }, [generateNewNumbers]);
+
   const startNewGame = useCallback(() => {
+    clearTimeout(nextRoundRef.current);
+    isPlayingRef.current = true;
+    roundLockedRef.current = false;
+    livesRef.current = INITIAL_LIVES;
+    roundsRef.current = [];
     setRounds([]);
-    setErrors(3);
+    setErrors(INITIAL_LIVES);
     setSuccesses(0);
     setGeneralTimer(GAME_DURATION_SECONDS);
     setIsPlaying(true);
-    setRoundTimer(0);
     setGameOver(false);
     generateNewNumbers();
     setGridValues(possibleNumbers.sort(() => Math.random() - 0.5).slice(0, 64));
@@ -159,52 +137,26 @@ export default function ContiGoGame() {
     playAudio("gameStart");
   }, [generateNewNumbers, playAudio]);
 
-  const endGame = useCallback(() => {
+  const endGame = useCallback((finalScore: number = successes) => {
+    if (!isPlayingRef.current) return;
+    isPlayingRef.current = false;
+    clearTimeout(nextRoundRef.current);
     setIsPlaying(false);
     setGameOver(true);
+    setQuitting(false);
+    setAllDisabled(true);
 
+    // Lidos dos refs: o estado deste fechamento pode ser o de uma rodada anterior.
+    const match = {
+      date: new Date(),
+      score: finalScore,
+      errors: INITIAL_LIVES - livesRef.current,
+      duration: String(GAME_DURATION_SECONDS - timeLeftRef.current),
+      rounds: roundsRef.current,
+    };
     queueMicrotask(async () => {
       if (!user) return;
-
-      const userScore = user.best_score?.value || 0;
-      const newCurrency = (user.currency?.value || 0) + successes;
-      const now = new Date();
-
-      await updateUserCurrency(user.email, successes, dbFirestore);
-
-      await updateUserTotalGames(user.email, 1, dbFirestore);
-      await updateMatchHistory(user.email, {
-        date: now,
-        score: successes,
-        errors: errors,
-        duration: generalTimer.toString(),
-        rounds: rounds,
-      }, dbFirestore);
-
-      if (successes > userScore) {
-        await updateUserBestScore(user.email, successes, dbFirestore);
-        // setUser((prev) => {
-        //   if (!prev) return null;
-        //   return {
-        //     ...prev,
-        //     best_score: {
-        //       value: successes,
-        //       updatedAt: now,
-        //     },
-        //   };
-        // });
-      }
-
-      // setUser((prev) => {
-      //   if (!prev) return null;
-      //   return {
-      //     ...prev,
-      //     currency: {
-      //       value: newCurrency,
-      //       updatedAt: now,
-      //     },
-      //   };
-      // });
+      await recordMatch(user, match);
     });
   }, [successes, user]);
 
@@ -218,6 +170,7 @@ export default function ContiGoGame() {
       setGeneralTimer((prev) => {
         if (prev <= 1) {
           clearInterval(timer);
+          timeLeftRef.current = 0;
           endGame();
           return 0;
         }
@@ -230,144 +183,72 @@ export default function ContiGoGame() {
     };
   }, [gameOver, endGame, isPlaying]);
 
+  /** Trava a rodada. Devolve false se não há partida ou se a rodada já teve jogada. */
+  const lockRound = useCallback(() => {
+    if (!isPlayingRef.current || roundLockedRef.current) return false;
+    roundLockedRef.current = true;
+    setAllDisabled(true);
+    return true;
+  }, []);
+
+  const loseLife = useCallback(() => {
+    livesRef.current -= 1;
+    setErrors(livesRef.current);
+    playAudio("wrongAnswer");
+    if (livesRef.current <= 0) endGame();
+    else scheduleNextRound();
+  }, [endGame, playAudio, scheduleNextRound]);
+
   const handleGridItemClick = useCallback(
     (value: number) => {
-      setAllDisabled(true);
+      if (!lockRound()) return;
 
-      if (gameOver) return;
-
-      const result = calculateService.resolve(
+      const { valueFound } = calculateService.resolve(
         parseInt(diceValues[0]),
         parseInt(diceValues[1]),
         parseInt(diceValues[2]),
         value,
       );
 
-      if (result.valueFound) {
-        setRounds([...rounds,{
-          dice_1: parseInt(diceValues[0]),
-          dice_2: parseInt(diceValues[1]),
-          dice_3: parseInt(diceValues[2]),
-          choosed_value: value,
-          time: generalTimer,
-          success: result.valueFound,
-          errors: errors,
-          createdAt: new Date(),
-        }]);
-        setSuccesses((prev) => prev + 1);
-        setAuthenticatedButtons((prev) => [...prev, value]);
-        removeNumber(value, remainNumbers);
+      roundsRef.current = [...roundsRef.current, {
+        dice_1: parseInt(diceValues[0]),
+        dice_2: parseInt(diceValues[1]),
+        dice_3: parseInt(diceValues[2]),
+        choosed_value: value,
+        time: generalTimer,
+        success: valueFound,
+        errors: errors,
+        createdAt: new Date(),
+      }];
+      setRounds(roundsRef.current);
 
-        playAudio("correctAnswer");
-        if (!gameOver) {
-          setRoundTimer(1);
-          const roundTimerInterval = setInterval(() => {
-            setRoundTimer((prev) => {
-              if (prev <= 1) {
-                clearInterval(roundTimerInterval);
-                if (!gameOver) {
-                  setAllDisabled(false);
-                  generateNewNumbers();
-                }
-                return 0;
-              }
-              return prev - 1;
-            });
-          }, 1000);
-        }
-      } else {
-        setRounds([...rounds,{
-          dice_1: parseInt(diceValues[0]),
-          dice_2: parseInt(diceValues[1]),
-          dice_3: parseInt(diceValues[2]),
-          choosed_value: value,
-          time: generalTimer,
-          success: result.valueFound,
-          errors: errors,
-          createdAt: new Date(),
-        }]);
-        setErrors((prev) => {
-          if (prev - 1 <= 0) {
-            endGame();
-          } else {
-            if (!gameOver) {
-              setRoundTimer(1);
-              const roundTimerInterval = setInterval(() => {
-                setRoundTimer((prev) => {
-                  if (prev <= 1) {
-                    clearInterval(roundTimerInterval);
-                    if (!gameOver) {
-                      setAllDisabled(false);
-                      generateNewNumbers();
-                    }
-                    return 0;
-                  }
-                  return prev - 1;
-                });
-              }, 1000);
-            }
-          }
-          return prev - 1;
-        });
-        playAudio("wrongAnswer");
+      if (!valueFound) {
+        setWrongValue(value);
+        loseLife();
+        return;
       }
+
+      const score = successes + 1;
+      setSuccesses(score);
+      setAuthenticatedButtons((prev) => [...prev, value]);
+      removeNumber(value, remainNumbers);
+      playAudio("correctAnswer");
+      if (score === gridValues.length) endGame(score);
+      else scheduleNextRound();
     },
-    [diceValues, endGame, generateNewNumbers, playAudio],
+    [diceValues, endGame, loseLife, playAudio, scheduleNextRound],
   );
 
   const handleSkipClick = useCallback(() => {
-    setAllDisabled(true);
+    if (!lockRound()) return;
 
-    if (gameOver) return;
-
-    const resultExists = verifyNumbers(remainNumbers);
-
-    if (!resultExists) {
-      
-      playAudio("correctAnswer");
-      if (!gameOver) {
-        setRoundTimer(1);
-        const roundTimerInterval = setInterval(() => {
-          setRoundTimer((prev) => {
-            if (prev <= 1) {
-              clearInterval(roundTimerInterval);
-              if (!gameOver) {
-                setAllDisabled(false);
-                generateNewNumbers();
-              }
-              return 0;
-            }
-            return prev - 1;
-          });
-        }, 1000);
-      }
+    if (verifyNumbers(remainNumbers)) {
+      loseLife();
     } else {
-      setErrors((prev) => {
-        if (prev - 1 <= 0) {
-          endGame();
-        } else {
-          if (!gameOver) {
-            setRoundTimer(1);
-            const roundTimerInterval = setInterval(() => {
-              setRoundTimer((prev) => {
-                if (prev <= 1) {
-                  clearInterval(roundTimerInterval);
-                  if (!gameOver) {
-                    setAllDisabled(false);
-                    generateNewNumbers();
-                  }
-                  return 0;
-                }
-                return prev - 1;
-              });
-            }, 1000);
-          }
-        }
-        return prev - 1;
-      });
-      playAudio("wrongAnswer");
+      playAudio("correctAnswer");
+      scheduleNextRound();
     }
-  }, [diceValues, endGame, generateNewNumbers, playAudio]);
+  }, [diceValues, loseLife, playAudio, scheduleNextRound]);
 
   const isAuthenticated = (value: number) =>
     authenticatedButtons.includes(value);
@@ -379,53 +260,63 @@ export default function ContiGoGame() {
       .padStart(2, "0")}`;
   };
 
-  return (
-    <div className="flex flex-col min-h-screen bg-background text-primary">
-      <main className="flex-grow flex flex-col bg-background items-center justify-start pt-4">
+  const goHome = () => navigation.navigateTo("/");
 
-        <div className="max-w-[98%] bg-background mx-auto">
-        <UserInfo
-            user={user}
-            handleLogin={handleLogin}
-            handleLogout={handleLogout}
+  return (
+    <div className="flex min-h-dvh flex-col">
+      <main className="jogo flex-grow">
+        <div className="jogo-conta">
+          <BackButton
+            label="Sair"
+            onBack={() => (isPlaying ? setQuitting(true) : goHome())}
           />
-          <Card className="bg-background border-none shadow-none">
-            <CardContent className="border-none shadow-none">
-              <GameStats
-                errors={errors}
-                successes={successes}
-                generalTimer={generalTimer}
-                formatTime={formatTime}
-              />
-              <DiceExpression
-                diceValues={diceValues}
-                showExpressions={showExpressions}
-              />
-              <GridButtons
-                gridValues={gridValues}
-                isAuthenticated={isAuthenticated}
-                handleGridItemClick={handleGridItemClick}
-                allDisabled={allDisabled}
-              />
-              <GameControls
-                gameOver={gameOver}
-                startNewGame={startNewGame}
-                handleSkipClick={handleSkipClick}
-                muted={muted}
-                toggleMute={() => setMuted(!muted)}
-                rounds={rounds}
-              />
-              <GameOverMessage gameOver={gameOver} />
-            </CardContent>
-          </Card>
-          {/* <GameplayMenu
-            onDashboard={handleNavigation("/player")}
-            // onSettings={handleNavigation("/settings")}
-            onHowToPlay={handleNavigation("/how_to_play")}
-          /> */}
+          {mounted && user && <span>Recorde {user.best_score?.value ?? 0}</span>}
         </div>
+        <GameStats
+          errors={errors}
+          successes={successes}
+          generalTimer={generalTimer}
+          formatTime={formatTime}
+          duration={GAME_DURATION_SECONDS}
+          maxLives={INITIAL_LIVES}
+          isPlaying={isPlaying}
+        />
+        <DiceExpression
+          diceValues={diceValues}
+          showExpressions={showExpressions}
+        />
+        <div className="palco" data-errou={wrongValue !== null || undefined}>
+          <GridButtons
+            gridValues={gridValues}
+            isAuthenticated={isAuthenticated}
+            handleGridItemClick={handleGridItemClick}
+            allDisabled={allDisabled}
+            wrongValue={wrongValue}
+          />
+          <GameOverMessage
+            gameOver={gameOver}
+            points={successes}
+            onNew={startNewGame}
+            onHome={goHome}
+          />
+        </div>
+        <GameControls
+          gameOver={gameOver}
+          startNewGame={startNewGame}
+          handleSkipClick={handleSkipClick}
+          skipDisabled={!isPlaying || allDisabled}
+          muted={muted}
+          toggleMute={() => setMuted(!muted)}
+          rounds={rounds}
+        />
       </main>
-      <Footer />
+      {quitting && isPlaying && (
+        <QuitDialog
+          points={successes}
+          onStay={() => setQuitting(false)}
+          onQuit={goHome}
+        />
+      )}
     </div>
   );
 }

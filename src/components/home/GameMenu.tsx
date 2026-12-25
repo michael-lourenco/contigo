@@ -14,7 +14,7 @@ export const GameMenu: React.FC<GameMenuProps> = ({
   // onSettings,
   onHowToPlay,
 }) => (
-  <Card className="w-full max-w-2xl bg-slate-900 p-0 m-0">
+  <Card className="w-full max-w-2xl p-0 m-0">
     <CardContent className="flex flex-col space-y-4">
       <MenuButton label="Jogar" onClick={onPlay} />
       {/* <MenuButton label="Configurações" onClick={onSettings} /> */}

@@ -1,5 +1,4 @@
 import React from "react";
-import { Button } from "@/components/ui/button";
 import { Icon } from "./icons";
 import {
   Round,
@@ -10,6 +9,7 @@ interface GameControlsProps {
   gameOver: boolean;
   startNewGame: () => void;
   handleSkipClick: () => void;
+  skipDisabled: boolean;
   muted: boolean;
   toggleMute: () => void;
   rounds: Round[];
@@ -19,40 +19,37 @@ export const GameControls: React.FC<GameControlsProps> = ({
   gameOver,
   startNewGame,
   handleSkipClick,
+  skipDisabled,
   muted,
   toggleMute,
   rounds,
 }) => (
-  <>
-  <div className="flex justify-center items-center max-w-full space-x-2 overflow-hidden p-4">
-
-    <Button
-      onClick={startNewGame}
-      className="bg-chart-2 hover:bg-lime-600 text-primary"
-    >
-      <Icon name="PiPlay" className="w-5 h-5 mr-2" />
-      {gameOver ? "New" : "New"}
-    </Button>
-    <Button
-      variant="outline"
-      className="border-chart-2 text-chart-2 hover:bg-chart-2 hover:text-primary"
-      onClick={handleSkipClick}
-    >
-      <Icon name="PiFastForward" className="w-5 h-5 mr-2" />
-      Skip
-    </Button>
-    <Button
-      variant="outline"
-      className="border-chart-2 text-chart-2 hover:bg-chart-2 hover:text-primary"
+  <div className="acoes">
+    {/* No fim, New fica na faixa do resultado. */}
+    {!gameOver && (
+      <>
+        <button onClick={startNewGame} className="botao-luz">
+          New
+          <Icon name="PiPlayFill" />
+        </button>
+        <button
+          onClick={handleSkipClick}
+          disabled={skipDisabled}
+          className="botao-borda"
+        >
+          <Icon name="PiFastForwardFill" />
+          Skip
+        </button>
+      </>
+    )}
+    <button
       onClick={toggleMute}
+      className="botao-borda"
+      aria-label="Som"
+      aria-pressed={!muted}
     >
-      {muted ? (
-        <Icon name="PiSpeakerSimpleX" className="w-5 h-5" />
-      ) : (
-        <Icon name="PiSpeakerSimpleLow" className="w-5 h-5" />
-      )}
-    </Button>
+      <Icon name={muted ? "PiSpeakerSimpleXFill" : "PiSpeakerSimpleHighFill"} />
+    </button>
     <RoundsHistory roundsData={rounds} />
   </div>
-  </>
 );

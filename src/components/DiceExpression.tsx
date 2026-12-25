@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { Pedra } from "./visual/Pedra";
 
 const expressions = [
   { before: "", middle1: "", middle2: "", after: "" },
@@ -67,6 +68,9 @@ export const DiceExpression: React.FC<DiceExpressionProps> = ({
   const [currentIndexToShow, setCurrentIndexToShow] = useState(0);
   const [currentExpression, setCurrentExpression] = useState(expressions[0]);
 
+  /** Muda a cada sorteio, para as pedras caírem de novo. */
+  const [roll, setRoll] = useState(0);
+
   const showExpression = () => {
     if (currentIndexToShow < quantityExpressionsToShow) {
       setCurrentExpression(expressions[currentExpressionIndex]);
@@ -91,34 +95,33 @@ export const DiceExpression: React.FC<DiceExpressionProps> = ({
   }, [currentIndexToShow, quantityExpressionsToShow, showExpressions]);
 
   useEffect(() => {
+    setRoll((prev) => prev + 1);
     setCurrentIndexToShow(0);
     setCurrentExpressionIndex(Math.floor(Math.random() * expressions.length));
     showExpression();
   }, [diceValues]);
 
+  const { before, middle1, middle2, after } = currentExpression;
+  const die = (index: number) => (
+    <Pedra
+      key={`${index}-${roll}`}
+      className="number-box"
+      data-nova={diceValues[index] !== "" || undefined}
+      style={{ animationDelay: `${index * 60}ms` }}
+    >
+      {diceValues[index]}
+    </Pedra>
+  );
+
   return (
-    <div className="flex justify-center items-center space-x-2 mb-6 number-boxes">
-      <div className="text-2xl font-bold text-chart-4 expression expression-before">
-        {currentExpression.before}
-      </div>
-      <div className="w-16 h-16 px-6 py-4 rounded-[12px] border-[1px] border-dashed border-muted-foreground text-2xl text-primary font-bold number-box">
-        {diceValues[0]}
-      </div>
-      <div className="text-2xl font-bold text-chart-4 expression expression-middle-1">
-        {currentExpression.middle1}
-      </div>
-      <div className="w-16 h-16 px-6 py-4 rounded-[12px] border-[1px] border-dashed border-muted-foreground text-2xl text-primary font-bold number-box">
-        {diceValues[1]}
-      </div>
-      <div className="text-2xl font-bold text-chart-4 expression expression-middle-2">
-        {currentExpression.middle2}
-      </div>
-      <div className="w-16 h-16 px-6 py-4 rounded-[12px] border-[1px] border-dashed border-muted-foreground text-2xl text-primary font-bold number-box">
-        {diceValues[2]}
-      </div>
-      <div className="text-2xl font-bold text-chart-4 expression expression-after">
-        {currentExpression.after}
-      </div>
+    <div className="dados number-boxes">
+      <div className="expression expression-before">{before}</div>
+      {die(0)}
+      <div className="expression expression-middle-1">{middle1}</div>
+      {die(1)}
+      <div className="expression expression-middle-2">{middle2}</div>
+      {die(2)}
+      <div className="expression expression-after">{after}</div>
     </div>
   );
 };
